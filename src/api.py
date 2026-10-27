@@ -111,4 +111,6 @@ async def upload(
     return id
 
 
-
+@app.post('/history/{session_id')
+def history(session_id: str, limit: int = 10):
+    return {'messages': db.get_message_history(session_id, limit)}
