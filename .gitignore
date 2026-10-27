@@ -1,0 +1,16 @@
+# keys
+.env
+*.key
+*.pem
+
+# files
+*.json
+*.log
+*.sqlite
+*.db
+
+
+__pycache__/
+.venv/
+*.egg-info/
+
