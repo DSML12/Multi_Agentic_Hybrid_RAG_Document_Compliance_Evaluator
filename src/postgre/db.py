@@ -10,7 +10,7 @@ from contextlib import contextmanager
 load_dotenv()
 
 dsn = os.environ["POSTGRE_URL"]
-sslmode = "require" if "require" not in dsn else None
+sslmode = "require" if "sslmode" not in dsn else None
 
 
 # get connection
