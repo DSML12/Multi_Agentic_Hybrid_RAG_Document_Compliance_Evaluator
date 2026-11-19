@@ -2,7 +2,7 @@
 """
 from langchain_openai import AzureOpenAIEmbeddings
 import os
-from openai import OpenAI
+from openai import AzureOpenAI
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -10,12 +10,18 @@ load_dotenv()
 
 def get_llm_client():
 
-    client = OpenAI(
-        base_url = os.getenv('AZURE_OPENAI_ENDPOINT'),
-        api_key = os.getenv('AZURE_OPENAI_KEY')
+    client = AzureOpenAI(
+        azure_endpoint = os.getenv('AZURE_OPENAI_ENDPOINT'),
+        api_key = os.getenv('AZURE_OPENAI_KEY'),
+        api_version = os.getenv('AZURE_API_VERSION', '2024-08-01-preview')
     )
 
     return client
+
+
+def get_chat_model() -> str:
+
+    return os.getenv('AZURE_CHAT_DEPLOYMENT_NAME', 'gpt-4o-1')
 
 
 def get_embeddings():
