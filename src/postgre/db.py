@@ -4,6 +4,7 @@
 from psycopg2 import pool
 from psycopg2.extras import RealDictCursor
 import os
+import threading
 from dotenv import load_dotenv
 from contextlib import contextmanager
 
@@ -13,18 +14,26 @@ dsn = os.environ["POSTGRE_URL"]
 sslmode = "require" if "sslmode" not in dsn else None
 
 
-# get connection
-conn_pool = pool.ThreadedConnectionPool(
-    minconn=1,
-    maxconn=4,
-    dsn = dsn,
-    cursor_factory=RealDictCursor,
-    sslmode=sslmode
-)
+conn_pool = None
+pool_lock = threading.Lock()
+
+def get_pool():
+    global conn_pool
+    with pool_lock:
+        if conn_pool is None:
+            conn_pool = pool.ThreadedConnectionPool(
+                minconn=1,
+                maxconn=4,
+                dsn = dsn,
+                cursor_factory=RealDictCursor,
+                sslmode=sslmode
+            )
+    return conn_pool
 
 
 @contextmanager
 def get_conn():
+    conn_pool = get_pool()
     conn = conn_pool.getconn()
     try:
         yield conn
@@ -57,6 +66,7 @@ def add_message(
 def save_upload(
     session_id: str,
     filename: str,
+    kind: str,
     content_type: str,
     data: bytes,
 ):
@@ -64,10 +74,11 @@ def save_upload(
   """
   with get_conn() as conn, conn.cursor() as cur:
     cur.execute("""
-        Insert Into uploads (session_id, filename, content_type, data)
-        Values (%s, %s, %s, %s) Returning id
+        Insert Into uploads (session_id, filename, kind, content_type, data)
+        Values (%s, %s, %s, %s, %s) Returning id
     """, ( session_id,
            filename,
+           kind,
            content_type,
            data
     ))
@@ -108,7 +119,7 @@ def get_latest_upload(
     cur.execute("""
         Select filename, content_type, data
         From uploads
-        Where session_id = %s, kind = %s
+        Where session_id = %s And kind = %s
         Order by id DESC
         Limit 1
     """, (session_id,
