@@ -29,3 +29,7 @@ python-multipart==0.0.32
 python-dotenv==1.2.4
 
 langchain-openai==1.7.3
+
+gradio==6.32.0
+
+requests==2.34.2
