@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 from pydantic import BaseModel
 import io
 from pypdf import PdfReader
-import pycopg2 
+import psycopg2
 
 
 # get app
@@ -29,20 +29,21 @@ class ChatRequest(BaseModel):
 # checklist and document readers
 def reader(content: dict) -> str:
     data = bytes(content['data'])
-    # for txt
-    if content['content_type'].startswith('text_'):
-        try:
-            text =  data.decode('utf-8')
-        except UnicodeDecodeError:
-            text = data.decode('latin-1')
-
-        return [l.lstrip('_*1234567890 ').stip() for l in text.splitlines() if l.strip()]
-    if content['content_type'] = 'application/pdf':
-
+    # for pdf
+    if content['content_type'] == 'application/pdf':
         reader = PdfReader(io.BytesIO(data))
+        return '\n'.join(page.extract_text() or '' for page in reader.pages)
 
-        text = ''.join(page.extract_text() or '' for page in reader.pages)
-        return text
+    # for txt / md
+    try:
+        return data.decode('utf-8')
+    except UnicodeDecodeError:
+        return data.decode('latin-1')
+
+
+def checklist_reader(content: dict) -> list[str]:
+    text = reader(content)
+    return [l.lstrip('-*0123456789. ').strip() for l in text.splitlines() if l.strip()]
 
 # end points
 @app.post('/chat')
@@ -60,34 +61,36 @@ def chat(req: ChatRequest):
     
     # get checklist and document
     compliance_checklist_dict = db.get_latest_upload(req.session_id,
-                                                'compliance_checklist'
+                                                'checklist'
                                                 )
-    
-    compliance_checklist = reader(compliance_checklist_dict)
-
     document_dict = db.get_latest_upload(req.session_id,
                                     'document'
                                     )
+    if not compliance_checklist_dict or not document_dict:
+        raise HTTPException(status_code = 400, detail = 'Upload a checklist and a document first')
+
+    compliance_checklist = checklist_reader(compliance_checklist_dict)
     document = reader(document_dict)
 
-    response = get_graph().invoke(
+    response = graph_ched().invoke(
         {
             'request': req.request,
             'history': history,
             'compliance_checklist': compliance_checklist,
-            'document': document
+            'document': document,
+            'revision_count': 0
         }
     )
 
     # add the message
     db.add_message(req.session_id,
                    'assistant',
-                   response.rational + '\n' + 'decision: ' + response.decision
+                   response['rational'] + '\n' + 'decision: ' + response['decision']
                   )
     
     return {
-        'decision': response.decision,
-        'rational': response.rational
+        'decision': response['decision'],
+        'rational': response['rational']
     }
 
 
@@ -96,21 +99,25 @@ async def upload(
     session_id: str = Form(...),
     kind: str = Form(...),
     file: UploadFile = File(...)
-) -> str:
+) -> int:
 
     if kind not in ('checklist', 'document'):
         raise HTTPException(status_code = 400, detail = 'Unsuported file type')
 
     raw = await file.read()
 
-    id = db.save_upload( session_id,
-                        file.filename,
-                        file.content_type,
-                        psycopg2.Binary(raw)
-                        )
+    try:
+        id = db.save_upload( session_id,
+                            file.filename,
+                            kind,
+                            file.content_type or 'application/octet-stream',
+                            psycopg2.Binary(raw)
+                            )
+    except psycopg2.Error as e:
+        raise HTTPException(status_code = 503, detail = f'Database error: {e}')
     return id
 
 
-@app.post('/history/{session_id')
+@app.get('/history/{session_id}')
 def history(session_id: str, limit: int = 10):
     return {'messages': db.get_message_history(session_id, limit)}

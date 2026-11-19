@@ -26,7 +26,8 @@ def get_pool():
                 maxconn=4,
                 dsn = dsn,
                 cursor_factory=RealDictCursor,
-                sslmode=sslmode
+                sslmode=sslmode,
+                connect_timeout=10
             )
     return conn_pool
 
