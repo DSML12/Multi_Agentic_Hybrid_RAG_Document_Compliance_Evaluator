@@ -1,7 +1,7 @@
 """chunking_and_retrieval_node
 """
 from __future__ import annotations
-from src.graph import RAGDocumentComplanceState
+from src.state import RAGDocumentComplanceState
 from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -40,8 +40,8 @@ def chunking_and_retrieval_node(state: RAGDocumentComplanceState) -> RAGDocument
     for idx, query in enumerate(queries):
         retrieved_doc = retriever.invoke(query)
         retrieved_document = ""
-        retrieved_documents += f"Retrieved for Complance Number {idx + 1} \n"
-        retrieved_documents += "\n".join(
+        retrieved_document += f"Retrieved for Complance Number {idx + 1} \n"
+        retrieved_document += "\n".join(
               [doc.page_content for doc in retrieved_doc]
         )
         retrieved_documents.append(retrieved_document)
