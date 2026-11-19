@@ -1,8 +1,8 @@
 """ rag_query_generator.py
 """
 from __future__ import annotations
-from src.graph import RAGDocumentComplanceState
-from src.llm import get_llm_client
+from src.state import RAGDocumentComplanceState
+from src.llm import get_llm_client, get_chat_model
 from pydantic import BaseModel, Field
 from langsmith import traceable
 
@@ -42,17 +42,17 @@ class RAGQuerySchema(BaseModel):
 def rag_query_generator_node(state: RAGDocumentComplanceState) -> RAGDocumentComplanceState:
     """ Generates queries for each compliance checklist
     """
-    prompt = prompt.format(
+    formatted_prompt = prompt.format(
         compliance_checklist = state['compliance_checklist']
     )
 
     client = get_llm_client()
     completion = client.beta.chat.completions.parse(
-        model = 'gpt-4o-1',
+        model = get_chat_model(),
         messages = [
             {
                 'role': 'system',
-                'content': prompt
+                'content': formatted_prompt
             }
         ],
         response_format = RAGQuerySchema

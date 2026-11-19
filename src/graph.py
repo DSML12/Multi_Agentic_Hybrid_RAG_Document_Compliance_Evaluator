@@ -8,34 +8,12 @@ from langchain_core.documents import Document
 from langchain_community.vectorstores import FAISS
 from langgraph.graph import START, END, StateGraph
 from pydantic import BaseModel
-from src.nodes.rag_query_generator_node import rag_query_generator_node
+from src.state import RAGDocumentComplanceState
+from src.nodes.rag_query_generator import rag_query_generator_node
 from src.nodes.chunking_and_retrieval_node import chunking_and_retrieval_node
 from src.nodes.compliance_evaluator_node import compliance_evaluator_node
 from src.nodes.critique_node import critique_node
 
-
-class RAGDocumentComplanceState(TypedDict):
-
-    # from api
-    request: str
-    history: List[dict]
-    compliance_checklist: List[str]
-    document: str
-
-    # from rag_query_generator_node
-    queries: List[str]
-
-    # from chunking_and_retrieval_node
-    retrieved_documents: List[str]
-
-    # from comapliance_evaluator_node
-    decision: str
-    rational: str
-    flagged_checklists: List[str]
-
-    # from critique_node
-    feedback: str
-    revision_count: int
 
 def should_revise(state: RAGDocumentComplanceState) -> RAGDocumentComplanceState:
     """ Determines whether to revise the decision, with a maximum of 2 revisions.
@@ -55,8 +33,9 @@ def escalate_node(state: RAGDocumentComplanceState) -> RAGDocumentComplanceState
     rational = state['rational']
     feedback = state['feedback']
 
-    rational += "Critique Feedback \n"
+    rational += "\n\nCritique Feedback \n"
     rational += feedback
+    state['rational'] = rational
 
     return state
 
@@ -89,6 +68,6 @@ def get_graph():
         }
     )
     graph.add_edge("escalate_node", END)
-    rag_document_compliance_graph = graph.compie()
+    rag_document_compliance_graph = graph.compile()
 
     return rag_document_compliance_graph

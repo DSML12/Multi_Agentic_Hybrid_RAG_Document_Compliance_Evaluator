@@ -1,8 +1,8 @@
 """ comapliance_evaluator_node
 """
 from __future__ import annotations
-from src.graph import RAGDocumentComplanceState
-from src.llm import get_llm_client
+from src.state import RAGDocumentComplanceState
+from src.llm import get_llm_client, get_chat_model
 from pydantic import BaseModel, Field
 from langsmith import traceable
 
@@ -74,7 +74,7 @@ def compliance_evaluator_node(state: RAGDocumentComplanceState) -> RAGDocumentCo
     for idx, checklist in enumerate(state['compliance_checklist']):
         compliance_checklist += f'Checklist ID {idx + 1}: {checklist} \n'
 
-    prompt = prompt.format(
+    formatted_prompt = prompt.format(
             compliance_checklist = compliance_checklist,
             retrieved_context = "\n".join(retrieved_documents),
             feedback = state.get('feedback', ''),
@@ -82,18 +82,18 @@ def compliance_evaluator_node(state: RAGDocumentComplanceState) -> RAGDocumentCo
         )
     
     completions = client.beta.chat.completions.parse(
-        model = 'gpt-4o-1',
+        model = get_chat_model(),
         messages = [
             {
                 'role': 'system',
-                'content': prompt
+                'content': formatted_prompt
             }
         ],
         response_format = RAGEvaluatorSchema
                                                      
     )
 
-    result = completions.choices[0].message.parsed
+    response = completions.choices[0].message.parsed
 
     state['decision'] = response.decision
     state['flagged_checklists'] = response.flagged_checklists

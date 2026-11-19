@@ -1,7 +1,7 @@
 """critique node
 """
-from src.graph import RAGDocumentComplanceState
-from src.llm import get_llm_client
+from src.state import RAGDocumentComplanceState
+from src.llm import get_llm_client, get_chat_model
 from pydantic import BaseModel, Field
 from langsmith import traceable
 
@@ -39,7 +39,7 @@ class CritiqueSchema(BaseModel):
     )
 
 @traceable(name = "Critiquing Auditor's Rational")
-def critique_node(state: RAGDocumentComplanceState) -> RAGDcoumentComplanceState:
+def critique_node(state: RAGDocumentComplanceState) -> RAGDocumentComplanceState:
 
     client = get_llm_client()
 
@@ -47,22 +47,22 @@ def critique_node(state: RAGDocumentComplanceState) -> RAGDcoumentComplanceState
     for idx, checklist in enumerate(state['compliance_checklist']):
         compliance_checklist += f'Checklist ID {idx + 1}: {checklist} \n'
     
-    prompt = prompt.format(
+    formatted_prompt = prompt.format(
           rational = state['rational'],
-          flagged_checklist = state['flagged_checklists'],
+          flagged_checklists = state['flagged_checklists'],
           retrieved_context = '\n'.join(state['retrieved_documents']),
           compliance_checklist = compliance_checklist
     )
 
     completions = client.beta.chat.completions.parse(
-        model = 'gpt-4o-1',
+        model = get_chat_model(),
         messages = [
             {
                 'role': 'system',
-                'content': prompt
+                'content': formatted_prompt
             }
         ],
-        response_format = critique_schema
+        response_format = CritiqueSchema
     )
 
     response = completions.choices[0].message.parsed
