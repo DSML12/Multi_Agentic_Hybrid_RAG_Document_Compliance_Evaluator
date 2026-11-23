@@ -49,7 +49,7 @@ def critique_node(state: RAGDocumentComplanceState) -> RAGDocumentComplanceState
     
     formatted_prompt = prompt.format(
           rational = state['rational'],
-          flagged_checklists = state['flagged_checklists'],
+          flagged_checklists = state.get('flagged_checklists', ''),
           retrieved_context = '\n'.join(state['retrieved_documents']),
           compliance_checklist = compliance_checklist
     )
