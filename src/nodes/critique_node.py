@@ -68,7 +68,5 @@ def critique_node(state: RAGDocumentComplanceState) -> RAGDocumentComplanceState
     response = completions.choices[0].message.parsed
 
     state['feedback'] = response.feedback
-    state['revision_count'] = state.get('revision_count', 0) + 1
-
     return state
 
