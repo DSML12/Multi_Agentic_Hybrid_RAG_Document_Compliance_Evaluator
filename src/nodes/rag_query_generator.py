@@ -63,4 +63,3 @@ def rag_query_generator_node(state: RAGDocumentComplanceState) -> RAGDocumentCom
     state['queries'] = result.queries
 
     return state
-
