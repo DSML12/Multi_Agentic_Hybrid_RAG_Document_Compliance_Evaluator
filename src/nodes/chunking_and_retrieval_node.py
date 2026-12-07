@@ -2,7 +2,6 @@
 """
 from __future__ import annotations
 from src.state import RAGDocumentComplanceState
-from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from src.llm import get_embeddings
