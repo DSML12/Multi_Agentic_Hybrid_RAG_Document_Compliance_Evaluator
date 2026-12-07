@@ -1,15 +1,17 @@
-""" comapliance_evaluator_node
+""" compliance_evaluator_node.py
 """
 from __future__ import annotations
 from src.state import RAGDocumentComplanceState
 from src.llm import get_llm_client, get_chat_model
 from pydantic import BaseModel, Field
 from langsmith import traceable
+from src.tools import tools, hybrid_search_tool
+import uuid, json
 
 prompt = """
 # Role
 You are a Professional Document Compliance Auditor. Your task is to evaluate whether a document satisfies a given compliance checklist, based on the retrieved document chunks provided.
-If feeback is present revise decision based on that.
+If feedback is present revise decision based on that.
 
 # Inputs
 Request: {request}
@@ -63,6 +65,9 @@ class RAGEvaluatorSchema(BaseModel):
     )
 
 
+tool_functions = {
+    "hybrid_search_tool": hybrid_search_tool
+}
 @traceable(name = "Auditor Evaluation")
 def compliance_evaluator_node(state: RAGDocumentComplanceState) -> RAGDocumentComplanceState:
 
@@ -80,20 +85,91 @@ def compliance_evaluator_node(state: RAGDocumentComplanceState) -> RAGDocumentCo
             feedback = state.get('feedback', ''),
             request = state['request']
         )
-    
-    completions = client.beta.chat.completions.parse(
-        model = get_chat_model(),
-        messages = [
+    messages = [
             {
                 'role': 'system',
                 'content': formatted_prompt
             }
-        ],
-        response_format = RAGEvaluatorSchema
-                                                     
-    )
+        ]
+      
+    # only use tool before critique feedback
+    if not state['feedback']:
 
-    response = completions.choices[0].message.parsed
+      session_id = state['session_id']
+      document_name = state['document_name']
+      checklist_name = state['checklist_name']
+      
+      # determinitic source id for filtering
+      source_id = str(uuid.uuid5(uuid.NAMESPACE_URL,
+                               f"#sessionid-{session_id}#doc-{document_name}#chk-{checklist_name}"))
+
+      used_tools = []
+      for _ in range(2):
+        
+          completions = client.chat.completions.create(
+              model=get_chat_model(),
+              messages=messages,
+              tools=tools,
+              tool_choice="auto"
+          )
+          
+          message = completions.choices[0].message
+          
+          
+          if not message.tool_calls:
+            messages.append({
+                "role": "assistant",
+                "content": message.content or ""
+                })
+            break
+          
+          messages.append(message)
+
+
+          # for each tool call get the function name, and arguments 
+          for tool_call in message.tool_calls:
+            
+            name = tool_call.function.name
+            args = json.loads(tool_call.function.arguments)
+            
+            function = tool_functions.get(name)
+            
+            if function:
+              result = function(**args, filter_expr = f"source_id eq '{source_id}'")
+              used_tools.append(name)
+            else:
+              result = {"error": f"Unknown tool: {name}"}
+            
+            messages.append({
+                "role": "tool",
+                "tool_call_id": tool_call.id,
+                "content": json.dumps(result)
+            })
+
+      completions = client.beta.chat.completions.parse(
+          model = get_chat_model(),
+          messages = messages + [
+              {
+                  "role": "system",
+                  "content": f"Tools executed: {json.dumps(used_tools)}. "
+                      "Return the final answer."
+              }],
+          response_format = RAGEvaluatorSchema,
+          tool_choice = 'none'
+                                                      
+      )
+
+      response = completions.choices[0].message.parsed
+
+
+    else:
+      completions = client.beta.chat.completions.parse(
+          model = get_chat_model(),
+          messages = messages,
+          response_format = RAGEvaluatorSchema,
+      )
+
+      response = completions.choices[0].message.parsed
 
     state['decision'] = response.decision
     state['flagged_checklists'] = response.flagged_checklists
@@ -101,4 +177,3 @@ def compliance_evaluator_node(state: RAGDocumentComplanceState) -> RAGDocumentCo
     state['revision_count'] = state.get('revision_count', 0) + 1
 
     return state
-
