@@ -69,4 +69,3 @@ def critique_node(state: RAGDocumentComplanceState) -> RAGDocumentComplanceState
 
     state['feedback'] = response.feedback
     return state
-
