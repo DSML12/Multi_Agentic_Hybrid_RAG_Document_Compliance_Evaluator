@@ -33,3 +33,7 @@ langchain-openai==1.7.3
 gradio==6.32.0
 
 requests==2.34.2
+
+azure-core==1.41.0
+
+azure-search-documents==12.1.0
